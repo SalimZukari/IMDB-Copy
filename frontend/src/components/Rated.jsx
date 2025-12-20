@@ -1,6 +1,6 @@
 import { round } from "mathjs";
 import { useEffect, useState, useMemo } from "react";
-import { getRatedMovies, addToWatchlist, removeFromWatchlist, addRating, changeRating, deleteRating, getUserRating, formatVotes, getWatchlist } from "../api";
+import { getRatedMovies, addToWatchlist, removeFromWatchlist, addRating, changeRating, deleteRating, getUserRating, formatVotes, getWatchlist, getActorsByMovieId } from "../api";
 import SearchMovies from "./Search";
 
 export default function Watchlist({ token, userId, input }) {
@@ -8,10 +8,16 @@ export default function Watchlist({ token, userId, input }) {
   const [userRatings, setUserRatings] = useState({});
   const [watchlist, setWatchlist] = useState([]);
   const [error, setError] = useState("");
+  const [movieActors, setMovieActors] = useState({});
 
   const filteredMovies = useMemo(() => {
     return SearchMovies(input, ratedMovies);
   }, [input, ratedMovies]);
+  useEffect(() => {
+    filteredMovies.forEach(movie => {
+      fetchActorsForMovie(movie.movie_id);
+    });
+  }, [filteredMovies]);
 
   useEffect(() => {
     if (!token || !userId) {
@@ -35,6 +41,18 @@ export default function Watchlist({ token, userId, input }) {
     fetchUserRatings();
     fetchWatchlist();
   }, [token, userId]);
+  const fetchActorsForMovie = async (movieId) => {
+    if (movieActors[movieId]) return; // Already fetched
+
+    try {
+      const result = await getActorsByMovieId(token, movieId);
+      if (result.success) {
+        setMovieActors(prev => ({ ...prev, [movieId]: result.actors }));
+      }
+    } catch (error) {
+      console.error("Error fetching actors:", error);
+    }
+  };
 
   const fetchUserRatings = async () => {
     try {
@@ -157,11 +175,14 @@ export default function Watchlist({ token, userId, input }) {
             <div key={m.movie_id} className="movie-card">
               <img src={m.poster_url} alt={m.title} className="movie-poster" />
               <div className="movie-info">
-                <div className="movie-title">{m.title} ({m.year})</div>
+                <div className="movie-title">{m.movie_id}. {m.title} ({m.year})</div>
                 <div className="movie-detail"><strong>Director:</strong> {m.director}</div>
                 <div className="movie-detail"><strong>Genre:</strong> {m.genre}</div>
                 <div className="movie-detail"><strong>Runtime:</strong> {m.run_time} min</div>
                 <div className="movie-detail"><strong>IMDB:</strong> {round((m.imdb_rating/2),1)} ({formatVotes(m.num_votes)} votes)</div>
+                <div className="movie-detail">
+                  <strong>Actors:</strong> {movieActors[m.movie_id]?.join(", ") || "Loading..."}
+                </div>
                 <StarRating movie_id={m.movie_id} currentRating={userRatings[m.movie_id]} />
               </div>
               <div className="movie-actions">

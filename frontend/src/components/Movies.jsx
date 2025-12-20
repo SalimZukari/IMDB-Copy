@@ -2,7 +2,7 @@ import { round} from "mathjs";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { getMovies, getWatchlist, addToWatchlist, 
         removeFromWatchlist, addRating, changeRating, 
-        deleteRating, getUserRating, formatVotes } from "../api";
+        deleteRating, getUserRating, formatVotes, getActorsByMovieId } from "../api";
 import SearchMovies from "./Search";
 
 export default function Movies({ token, userId, input}) {
@@ -13,6 +13,7 @@ export default function Movies({ token, userId, input}) {
   const [loading, setLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
+  const [movieActors, setMovieActors] = useState({});
 
   const MOVIES_PER_PAGE = 20; 
 
@@ -25,6 +26,18 @@ export default function Movies({ token, userId, input}) {
     return filteredMovies.slice(0, endIndex);
   }, [filteredMovies, currentPage]);
   // Fetch all movies once
+  const fetchActorsForMovie = async (movieId) => {
+    if (movieActors[movieId]) return;
+
+    try {
+      const result = await getActorsByMovieId(token, movieId);
+      if (result.success) {
+        setMovieActors(prev => ({ ...prev, [movieId]: result.actors }));
+      }
+    } catch (error) {
+      console.error("Error fetching actors:", error);
+    }
+  };
   useEffect(() => {
     if (!token) {
       setError("Please login or register to view movies.");
@@ -87,6 +100,11 @@ export default function Movies({ token, userId, input}) {
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, [loadMoreMovies]);
+  useEffect(() => {
+    paginatedMovies.forEach(movie => {
+      fetchActorsForMovie(movie.movie_id);
+    });
+  }, [paginatedMovies]);
 
   const fetchUserRatings = async () => {
     try {
@@ -204,11 +222,14 @@ export default function Movies({ token, userId, input}) {
               loading="lazy" // Lazy load images
             />
             <div className="movie-info">
-              <div className="movie-title">{m.title} ({m.year})</div>
+              <div className="movie-title">{m.movie_id}. {m.title} ({m.year})</div>
               <div className="movie-detail"><strong>Director:</strong> {m.director}</div>
               <div className="movie-detail"><strong>Genre:</strong> {m.genre}</div>
               <div className="movie-detail"><strong>Runtime:</strong> {m.run_time} min</div>
-              <div className="movie-detail"><strong>IMDB:</strong> {round((m.imdb_rating/ 2),1)} ({formatVotes(m.num_votes)} votes)</div>
+              <div className="movie-detail"><strong>IMDB:</strong> {round((m.imdb_rating/2),1)} ({formatVotes(m.num_votes)} votes)</div>
+              <div className="movie-detail">
+                <strong>Actors:</strong> {movieActors[m.movie_id]?.join(", ") || "Loading..."}
+              </div>
               <StarRating movie_id={m.movie_id} currentRating={userRatings[m.movie_id]} />
             </div>
             <div className="movie-actions">

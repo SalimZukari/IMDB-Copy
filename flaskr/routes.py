@@ -44,6 +44,19 @@ def show_watchlist(user_id):
         column_names = [desc[0] for desc in cur.description]
     return jsonify({'movies': movies, 'columns': column_names})
 
+@bp.route('/movie/<int:movie_id>/actors', methods=['GET'])
+def get_movie_actors(movie_id):
+    db = get_db()
+    with db.cursor() as cur:
+        cur.execute("""
+            SELECT a.actor_name
+            FROM actors a
+            JOIN stars_in si ON a.actor_id = si.actor_id
+            WHERE si.movie_id = %s
+        """, (movie_id,))
+        actors = [row[0] for row in cur.fetchall()]
+    return jsonify({'success': True, 'actors': actors})
+
 @bp.route('/favourite_actor/<user_id>', methods=['GET'])
 def show_favourite_actor(user_id):
     db = get_db()

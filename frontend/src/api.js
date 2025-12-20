@@ -1,6 +1,6 @@
 // const API_URL = "http://127.0.0.1:5000/api";
-const API_URL = "http://127.0.0.1:5001/api";
 import { round } from "mathjs";
+const API_URL = "http://13.60.234.109:5001/api";
 
 export function formatVotes(num) {
   if (num >= 1000000) {
@@ -63,6 +63,14 @@ export async function removeFromWatchlist(token, userId, movie_id) {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify({ user_id: userId, movie_id }),
+  });
+  return res.json();
+}
+export async function getActorsByMovieId(token, movie_id) {
+  const res = await fetch(`${API_URL}/movie/${movie_id}/actors`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
   });
   return res.json();
 }
