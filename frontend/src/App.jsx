@@ -167,11 +167,6 @@ function App() {
         <Route path="/favourite_actor" element={<FavoriteActors token={token} userId={userId} input={inputText} />} />
         <Route path="*" element={<Movies token={token} userId={userId} input={inputText} />} />
       </Routes>
-      {/* TMDB's terms ask apps that use its data to credit it */}
-      <footer className="site-footer">
-        Movie data and posters from <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">TMDB</a>.
-        This product uses the TMDB API but is not endorsed or certified by TMDB.
-      </footer>
     </BrowserRouter>
   );
 }

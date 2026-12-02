@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { getActors, getFavouriteActors, addFavouriteActor, removeFavouriteActor } from "../api";
 import { SearchActors } from "./Search";
+import { Link } from "react-router-dom";
 
 export default function Actors({ token, userId, input }) {
   const [actors, setActors] = useState([]);
@@ -12,11 +13,7 @@ export default function Actors({ token, userId, input }) {
   }, [input, actors]);
 
   useEffect(() => {
-    if (!token) {
-      setError("Please login to view actors.");
-      return;
-    }
-
+    // The actor list is public; favourites need a login
     getActors(token).then(res => {
       if (res.success === false) setError(res.error);
       else if (res.actors && res.columns) {
@@ -27,6 +24,7 @@ export default function Actors({ token, userId, input }) {
       }
     });
 
+    if (!token || !userId) return;
     getFavouriteActors(token, userId).then(res => {
       if (res.success === false) setError(res.error);
       else if (res.actors && res.columns) {
@@ -50,12 +48,6 @@ export default function Actors({ token, userId, input }) {
     });
   };
 
-  if (!token) return (
-    <div className="page-container">
-      <div className="error-message">{error}</div>
-    </div>
-  );
-
   return (
     <div className="page-container">
       <h2 className="page-title">Actors</h2>
@@ -65,7 +57,9 @@ export default function Actors({ token, userId, input }) {
         {filteredActors.map(a => (
           <div key={a.actor_id} className="actor-card">
             <div className="actor-name">{a.actor_name}</div>
-            {favActorIds.has(a.actor_id) ? (
+            {!token ? (
+              <Link to="/login" className="btn btn-primary">Log in to save</Link>
+            ) : favActorIds.has(a.actor_id) ? (
               <button className="btn btn-danger" onClick={() => handleRemoveFavorite(a.actor_id)}>
                 Remove from Favorites
               </button>

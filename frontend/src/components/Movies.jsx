@@ -4,6 +4,7 @@ import { getMovies, getWatchlist, addToWatchlist,
         removeFromWatchlist, addRating, changeRating, 
         deleteRating, getUserRating, formatVotes, getActorsByMovieId } from "../api";
 import SearchMovies from "./Search";
+import { Link } from "react-router-dom";
 
 export default function Movies({ token, userId, input}) {
   const [allMovies, setAllMovies] = useState([]);
@@ -39,11 +40,7 @@ export default function Movies({ token, userId, input}) {
     }
   };
   useEffect(() => {
-    if (!token) {
-      setError("Please login or register to view movies.");
-      return;
-    }
-    
+    // The movie list is public; ratings and the watchlist need a login
     setLoading(true);
     getMovies(token).then(result => {
       if (result.success === false) setError(result.error);
@@ -56,7 +53,7 @@ export default function Movies({ token, userId, input}) {
         // Load first batch
         setHasMore(mapped.length > MOVIES_PER_PAGE);
         
-        fetchUserRatings();
+        if (token) fetchUserRatings();
       } else {
         setAllMovies([]);
       }
@@ -189,12 +186,6 @@ export default function Movies({ token, userId, input}) {
     );
   };
 
-  if (!token) return (
-    <div className="page-container">
-      <div className="error-message">{error}</div>
-    </div>
-  );
-
   return (
     <div className="page-container">
       <h2 className="page-title">Movies</h2>
@@ -232,10 +223,14 @@ export default function Movies({ token, userId, input}) {
               <div className="movie-detail">
                 <strong>Actors:</strong> {movieActors[m.movie_id]?.join(", ") || "Loading..."}
               </div>
-              <StarRating movie_id={m.movie_id} currentRating={userRatings[m.movie_id]} />
+              {token && <StarRating movie_id={m.movie_id} currentRating={userRatings[m.movie_id]} />}
             </div>
             <div className="movie-actions">
-              {watchlist.includes(m.movie_id) ? (
+              {!token ? (
+                <Link to="/login" className="btn btn-primary">
+                  Log in to rate or save
+                </Link>
+              ) : watchlist.includes(m.movie_id) ? (
                 <button onClick={() => handleRemove(m.movie_id)} className="btn btn-danger">
                   Remove from Watchlist
                 </button>
