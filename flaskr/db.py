@@ -21,42 +21,36 @@ def get_poster_url(poster_path):
         return f"https://image.tmdb.org/t/p/w500{poster_path}"
     return "/static/no-poster.png"
 
+def read_csv(name):
+    with open(os.path.join(os.path.dirname(__file__), '..', 'data', name), newline='', encoding='utf-8') as csvfile:
+        return list(csv.DictReader(csvfile))
+
+# executemany sends the rows in one batch, which matters for a database across the network
+
 def load_movies_csv():
     db = get_db()
-    with open(os.path.join(os.path.dirname(__file__), '..', 'data', 'Movies_Table.csv'), newline='', encoding='utf-8') as csvfile:
-        reader = csv.DictReader(csvfile)
-        with db.cursor() as cur:
-            for row in reader:
-                # tmdb_id and poster_path come from scripts/fetch_tmdb.py; older CSVs lack them
-                cur.execute(
-                    "INSERT INTO movie (title, year, director, genre, run_time, IMDB_rating, num_votes, poster_url, tmdb_id, poster_path) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    (row['title'], row['year'], row['director'], row['genre'], row['run_time'], row['IMDB_rating'], row['num_votes'], row['poster_url'],
-                     row.get('tmdb_id') or None, row.get('poster_path') or None)
-                )
-        db.commit()
+    rows = [(r['title'], r['year'], r['director'], r['genre'], r['run_time'], r['IMDB_rating'], r['num_votes'],
+             r['poster_url'], r.get('tmdb_id') or None, r.get('poster_path') or None)
+            for r in read_csv('Movies_Table.csv')]
+    with db.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO movie (title, year, director, genre, run_time, IMDB_rating, num_votes, poster_url, tmdb_id, poster_path) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", rows)
+    db.commit()
+
 def load_actors_csv():
     db = get_db()
-    with open(os.path.join(os.path.dirname(__file__), '..', 'data', 'Actors_Table.csv'), newline='', encoding='utf-8') as csvfile:
-        reader = csv.DictReader(csvfile)
-        with db.cursor() as cur:
-            for row in reader:
-                cur.execute(
-                    "INSERT INTO actors (actor_name) VALUES (%s)",
-                    (row['actor_name'],)
-                )
-        db.commit()
+    with db.cursor() as cur:
+        cur.executemany("INSERT INTO actors (actor_name) VALUES (%s)",
+                        [(r['actor_name'],) for r in read_csv('Actors_Table.csv')])
+    db.commit()
 
 def load_stars_in_csv():
     db = get_db()
-    with open(os.path.join(os.path.dirname(__file__), '..', 'data', 'Stars_In_Table.csv'), newline='', encoding='utf-8') as csvfile:
-        reader = csv.DictReader(csvfile)
-        with db.cursor() as cur:
-            for row in reader:
-                cur.execute(
-                    "INSERT INTO stars_in (actor_id, movie_id) VALUES (%s, %s)",
-                    (row['actor_id'], row['movie_id'])
-                )
-        db.commit()
+    with db.cursor() as cur:
+        cur.executemany("INSERT INTO stars_in (actor_id, movie_id) VALUES (%s, %s)",
+                        [(r['actor_id'], r['movie_id']) for r in read_csv('Stars_In_Table.csv')])
+    db.commit()
 
 @click.command('link-tmdb')
 @click.argument('api_key', envvar='TMDB_API_KEY')
