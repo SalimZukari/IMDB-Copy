@@ -690,3 +690,14 @@ html {
   background: none;
   color: #000;
 }
+/* Credit line for TMDB */
+.site-footer {
+  text-align: center;
+  font-size: 0.8rem;
+  color: #888;
+  padding: 24px 16px 32px;
+}
+
+.site-footer a {
+  color: #f5c518;
+}

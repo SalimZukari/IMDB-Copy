@@ -1,6 +1,8 @@
-// const API_URL = "http://127.0.0.1:5000/api";
 import { round } from "mathjs";
-const API_URL = "http://13.60.234.109:5001/api";
+
+// Same origin by default: Flask serves both the built frontend and /api, and the Vite
+// dev server proxies /api to Flask (vite.config.js). Set VITE_API_URL to use another backend.
+const API_URL = import.meta.env.VITE_API_URL || "/api";
 
 export function formatVotes(num) {
   if (num >= 1000000) {

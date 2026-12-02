@@ -173,13 +173,15 @@ export default function Watchlist({ token, userId, input }) {
         <div className="content-list">
           {filteredMovies.map(m => (
             <div key={m.movie_id} className="movie-card">
-              <img src={m.poster_url} alt={m.title} className="movie-poster" />
+              <img src={m.poster_path 
+        ? `https://image.tmdb.org/t/p/w500${m.poster_path}` 
+        : m.poster_url} alt={m.title} className="movie-poster" />
               <div className="movie-info">
                 <div className="movie-title">{m.movie_id}. {m.title} ({m.year})</div>
                 <div className="movie-detail"><strong>Director:</strong> {m.director}</div>
                 <div className="movie-detail"><strong>Genre:</strong> {m.genre}</div>
                 <div className="movie-detail"><strong>Runtime:</strong> {m.run_time} min</div>
-                <div className="movie-detail"><strong>IMDB:</strong> {round((m.imdb_rating/2),1)} ({formatVotes(m.num_votes)} votes)</div>
+                <div className="movie-detail"><strong>TMDB:</strong> {round((m.imdb_rating/2),1)} ({formatVotes(m.num_votes)} votes)</div>
                 <div className="movie-detail">
                   <strong>Actors:</strong> {movieActors[m.movie_id]?.join(", ") || "Loading..."}
                 </div>

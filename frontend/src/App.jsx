@@ -22,7 +22,7 @@ function Navigation({ token, userId, handleLogout, inputHandler }) {
       <div className="nav-container">
         {/* Name */}
         <Link to="/movies" className="nav-brand">
-          IMDB Clone
+          IMDB Copy
         </Link>
         
         {/* Search bar */}
@@ -35,7 +35,7 @@ function Navigation({ token, userId, handleLogout, inputHandler }) {
           >
             <InputBase
               sx={{ flex: 1 }} 
-              placeholder="Search IMDB"
+              placeholder="Search movies"
               inputProps={{ 'aria-label': 'search imdb' }}
               onChange={inputHandler}
             />
@@ -167,6 +167,11 @@ function App() {
         <Route path="/favourite_actor" element={<FavoriteActors token={token} userId={userId} input={inputText} />} />
         <Route path="*" element={<Movies token={token} userId={userId} input={inputText} />} />
       </Routes>
+      {/* TMDB's terms ask apps that use its data to credit it */}
+      <footer className="site-footer">
+        Movie data and posters from <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">TMDB</a>.
+        This product uses the TMDB API but is not endorsed or certified by TMDB.
+      </footer>
     </BrowserRouter>
   );
 }

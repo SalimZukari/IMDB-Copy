@@ -1,6 +1,0 @@
-cd ~/IMDB-Copy/frontend
-npm run build
-rm -rf ../flaskr/static/*
-cp -r dist/* ../flaskr/static/
-cd ../flaskr
-pm2 restart all

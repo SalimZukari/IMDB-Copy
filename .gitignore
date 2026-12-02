@@ -1,0 +1,27 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+frontend/dist/
+
+# Built frontend (the Docker build creates it)
+flaskr/static/
+
+# Local database data
+pData/
+
+# Secrets and local settings
+.env
+.db.env
+*.pem
+
+# OS / editor
+.DS_Store
+.vscode/
+
+# Leftover from an install in the repo root
+/package-lock.json

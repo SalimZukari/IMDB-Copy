@@ -1,4 +1,5 @@
-from flask import Blueprint, request, jsonify
+from functools import wraps
+from flask import Blueprint, request, jsonify, g
 from .db import get_db
 from .auth import generate_token, verify_token
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -8,11 +9,43 @@ VALID_USERNAME = r'[_a-zA-Z0-9\.\-]+'
 
 bp = Blueprint('api', __name__, url_prefix='/api')
 
+
+def token_required(f):
+    """Only let the request through with a valid login token, and put the user in g.user.
+
+    User-specific routes take the user from the token, never from the request body,
+    so a user can only read and change their own data."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        parts = request.headers.get('Authorization', '').split(" ")
+        user = verify_token(parts[1]) if len(parts) == 2 and parts[0] == "Bearer" else None
+        if not user:
+            return jsonify({'success': False, 'error': 'Token is missing or invalid'}), 401
+        g.user = user
+        return f(*args, **kwargs)
+    return decorated
+
+
+def own_data_only(user_id):
+    """403 response if the URL asks for another user's data, otherwise None."""
+    if user_id != g.user:
+        return jsonify({'success': False, 'error': 'You can only see your own data'}), 403
+    return None
+
+
+def read_rating(data):
+    """The rating from the request as a number from 1 to 10, or None if it is invalid."""
+    try:
+        rating = float(data.get("rating"))
+    except (TypeError, ValueError):
+        return None
+    return rating if 1 <= rating <= 10 else None
+
 @bp.route('/movies', methods=['GET'])
 def show_movies():
     db = get_db()
     with db.cursor() as cur:
-        cur.execute("SELECT movie_id, poster_url, title, year, director, genre, run_time, IMDB_rating, num_votes FROM movie")
+        cur.execute("SELECT movie_id, poster_url, poster_path, title, year, director, genre, run_time, IMDB_rating, num_votes FROM movie")
         movies = cur.fetchall()
         column_names = [desc[0] for desc in cur.description]
     return jsonify({'movies': movies, 'columns': column_names})
@@ -27,7 +60,11 @@ def show_actors():
     return jsonify({'actors': actors, 'columns': column_names})
 
 @bp.route('/watchlist/<user_id>', methods=['GET'])
+@token_required
 def show_watchlist(user_id):
+    denied = own_data_only(user_id)
+    if denied:
+        return denied
     db = get_db()
     with db.cursor() as cur:
         cur.execute("SELECT movie_id FROM watchlist WHERE user_id = %s", (user_id,))
@@ -36,7 +73,7 @@ def show_watchlist(user_id):
             return jsonify({'movies': [], 'columns': []})
         format_strings = ','.join(['%s'] * len(movie_ids))
         cur.execute(f"""
-            SELECT movie_id, poster_url, title, year, director, genre, run_time, IMDB_rating, num_votes
+            SELECT movie_id, poster_url, poster_path, title, year, director, genre, run_time, IMDB_rating, num_votes
             FROM movie
             WHERE movie_id IN ({format_strings})
         """, tuple(movie_ids))
@@ -58,7 +95,11 @@ def get_movie_actors(movie_id):
     return jsonify({'success': True, 'actors': actors})
 
 @bp.route('/favourite_actor/<user_id>', methods=['GET'])
+@token_required
 def show_favourite_actor(user_id):
+    denied = own_data_only(user_id)
+    if denied:
+        return denied
     db = get_db()
     with db.cursor() as cur:
         cur.execute("""
@@ -73,18 +114,25 @@ def show_favourite_actor(user_id):
 
 
 @bp.route('/add_rating', methods=['POST'])
+@token_required
 def add_rating():
-    data = request.get_json()
-    user_id = data.get("user_id")
+    data = request.get_json(silent=True) or {}
+    user_id = g.user
     movie_id = data.get("movie_id")
-    rating = float(data.get("rating"))
+    rating = read_rating(data)
+    if rating is None:
+        return jsonify({'success': False, 'error': 'Rating must be between 1 and 10'}), 400
 
     db = get_db()
     with db.cursor() as cur:
-        cur.execute(
-            "INSERT INTO rating (user_id, movie_id, rating) VALUES (%s, %s, %s)",
-            (user_id, movie_id, rating)
-        )
+        try:
+            cur.execute(
+                "INSERT INTO rating (user_id, movie_id, rating) VALUES (%s, %s, %s)",
+                (user_id, movie_id, rating)
+            )
+        except Exception:
+            db.rollback()
+            return jsonify({'success': False, 'error': 'You have already rated this movie'}), 400
         cur.execute(
             "SELECT IMDB_rating, num_votes FROM movie WHERE movie_id = %s",
             (movie_id,)
@@ -101,11 +149,14 @@ def add_rating():
     return jsonify({'success': True})
 
 @bp.route('/change_rating', methods=['POST'])
+@token_required
 def change_rating():
-    data = request.get_json()
-    user_id = data.get("user_id")
+    data = request.get_json(silent=True) or {}
+    user_id = g.user
     movie_id = data.get("movie_id")
-    new_rating = float(data.get("rating"))
+    new_rating = read_rating(data)
+    if new_rating is None:
+        return jsonify({'success': False, 'error': 'Rating must be between 1 and 10'}), 400
 
     db = get_db()
     with db.cursor() as cur:
@@ -118,9 +169,10 @@ def change_rating():
     return jsonify({'success': True})
 
 @bp.route('/delete_rating', methods=['POST'])
+@token_required
 def delete_rating():
-    data = request.get_json()
-    user_id = data.get("user_id")
+    data = request.get_json(silent=True) or {}
+    user_id = g.user
     movie_id = data.get("movie_id")
 
     db = get_db()
@@ -145,11 +197,15 @@ def delete_rating():
     return jsonify({'success': True})
 
 @bp.route('/rated_movies/<user_id>', methods=['GET'])
+@token_required
 def show_rated_movies(user_id):
+    denied = own_data_only(user_id)
+    if denied:
+        return denied
     db = get_db()
     with db.cursor() as cur:
         cur.execute("""
-            SELECT m.movie_id, m.poster_url, m.title, m.year, m.director, m.genre, m.run_time, 
+            SELECT m.movie_id, m.poster_url, m.poster_path, m.title, m.year, m.director, m.genre, m.run_time, 
                    m.IMDB_rating, m.num_votes, r.rating AS user_rating
             FROM rating r
             JOIN movie m ON r.movie_id = m.movie_id
@@ -160,7 +216,11 @@ def show_rated_movies(user_id):
     return jsonify({'movies': movies, 'columns': column_names})
 
 @bp.route('/rating/<user_id>', methods=['GET'])
+@token_required
 def show_rating(user_id):
+    denied = own_data_only(user_id)
+    if denied:
+        return denied
     db = get_db()
     with db.cursor() as cur:
         cur.execute("SELECT movie_id, rating FROM rating WHERE user_id = %s", (user_id,))
@@ -169,9 +229,10 @@ def show_rating(user_id):
     return jsonify({'ratings': ratings, 'columns': column_names})
 
 @bp.route('/add_to_watchlist', methods=['POST'])
+@token_required
 def add_to_watchlist():
-    data = request.get_json()
-    user_id = data.get("user_id")
+    data = request.get_json(silent=True) or {}
+    user_id = g.user
     movie_id = data.get("movie_id")
     if not user_id or not movie_id:
         return jsonify({'success': False, 'error': 'Missing user_id or movie_id'}), 400
@@ -190,9 +251,10 @@ def add_to_watchlist():
             return jsonify({'success': False, 'error': str(e)}), 400
 
 @bp.route('/remove_from_watchlist', methods=['POST'])
+@token_required
 def remove_from_watchlist():
-    data = request.get_json()
-    user_id = data.get("user_id")
+    data = request.get_json(silent=True) or {}
+    user_id = g.user
     movie_id = data.get("movie_id")
 
     db = get_db()
@@ -206,9 +268,10 @@ def remove_from_watchlist():
     return jsonify({'success': True})
 
 @bp.route('/add_favourite_actor', methods=['POST'])
+@token_required
 def add_favourite_actor():
-    data = request.get_json()
-    user_id = data.get("user_id")
+    data = request.get_json(silent=True) or {}
+    user_id = g.user
     actor_id = data.get("actor_id")
     if not user_id or not actor_id:
         return jsonify({'success': False, 'error': 'Missing user_id or actor_id'}), 400
@@ -227,9 +290,10 @@ def add_favourite_actor():
             return jsonify({'success': False, 'error': str(e)}), 400
 
 @bp.route('/remove_favourite_actor', methods=['POST'])
+@token_required
 def remove_favourite_actor():
-    data = request.get_json()
-    user_id = data.get("user_id")
+    data = request.get_json(silent=True) or {}
+    user_id = g.user
     actor_id = data.get("actor_id")
 
     db = get_db()
@@ -244,8 +308,8 @@ def remove_favourite_actor():
 
 @bp.route('/login', methods=['POST'])
 def login():
-    data = request.get_json()
-    username = data.get('username')
+    data = request.get_json(silent=True) or {}
+    username = data.get('username') or ''
     password = data.get('password')
     if (re.fullmatch(VALID_USERNAME, username) == None):
         return jsonify({'success': False, 'error': 'Invalid username format'}), 401
@@ -261,8 +325,8 @@ def login():
 
 @bp.route('/register', methods=['POST'])
 def register():
-    data = request.get_json()
-    username = data.get('username')
+    data = request.get_json(silent=True) or {}
+    username = data.get('username') or ''
     if (re.fullmatch(VALID_USERNAME, username) == None):
         return jsonify({'success': False, 'error': 'Invalid username format'}), 401
     password = data.get('password')
@@ -279,21 +343,6 @@ def register():
         cur.execute("INSERT INTO user_profile (user_id, password) VALUES (%s, %s)", (username, hashed_password))
         db.commit()
     return jsonify({'success': True, 'message': 'User registered successfully'})
-
-
-def token_required(f):
-    from functools import wraps
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        token = None
-        if 'Authorization' in request.headers:
-            parts = request.headers['Authorization'].split(" ")
-            if len(parts) == 2 and parts[0] == "Bearer":
-                token = parts[1]
-        if not token or not verify_token(token):
-            return jsonify({'success': False, 'error': 'Token is missing or invalid'}), 401
-        return f(*args, **kwargs)
-    return decorated
 
 
 @bp.route('/protected', methods=['GET'])

@@ -6,13 +6,16 @@ from flask_cors import CORS
 
 def create_app():
     app = Flask(__name__, instance_relative_config=True)
+    # SECRET_KEY signs the login tokens. Set it in the environment when the app is public.
     app.config.from_mapping(
-        SECRET_KEY='dev',
-        DATABASE=os.path.join(app.instance_path, 'flaskr.psql'),
+        SECRET_KEY=os.environ.get('SECRET_KEY', 'dev'),
     )
 
-    CORS(app, 
-         origins=["http://13.60.234.109", "http://127.0.0.1:5173"],
+    # In production Flask serves the built frontend itself, so the browser never makes a
+    # cross-origin request. CORS only matters for extra origins listed in CORS_ORIGINS.
+    origins = os.environ.get('CORS_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173')
+    CORS(app,
+         origins=[o.strip() for o in origins.split(',') if o.strip()],
          methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
          allow_headers=["Content-Type", "Authorization"],
          supports_credentials=True

@@ -7,16 +7,19 @@ DROP TABLE IF EXISTS rating CASCADE;
 DROP TABLE IF EXISTS favourite_actor CASCADE;
 
 CREATE TABLE movie (
+    movie_id INTEGER PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    tmdb_id INTEGER UNIQUE,                 
     title TEXT NOT NULL,
     year INTEGER NOT NULL,
     director TEXT NOT NULL,
     genre TEXT NOT NULL,
     run_time INTEGER NOT NULL,
-    movie_id INTEGER PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-    IMDB_rating REAL NOT NULL,
+    imdb_rating REAL NOT NULL,
     num_votes INTEGER NOT NULL,
-    poster_url TEXT
-);    
+    poster_url TEXT NOT NULL,
+    poster_path TEXT,                      
+    last_synced TIMESTAMP                   
+);
 
 CREATE TABLE user_profile (
     password TEXT NOT NULL,
